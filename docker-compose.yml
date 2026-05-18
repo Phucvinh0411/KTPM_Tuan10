@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:10.6
+    container_name: food-ordering-db
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: sapassword
+    volumes:
+      - ./init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-psapassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  user-service:
+    build: ./user-service
+    container_name: user-service
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "localhost:host-gateway"
+
+  food-service:
+    build: ./food-service
+    container_name: food-service
+    ports:
+      - "3002:3002"
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "localhost:host-gateway"
+
+  order-service:
+    build: ./order-service
+    container_name: order-service
+    ports:
+      - "3003:3003"
+    depends_on:
+      db:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      food-service:
+        condition: service_started
+    extra_hosts:
+      - "localhost:host-gateway"
+
+  payment-service:
+    build: ./payment-service
+    container_name: payment-service
+    ports:
+      - "3004:3004"
+    depends_on:
+      db:
+        condition: service_healthy
+      order-service:
+        condition: service_started
+    extra_hosts:
+      - "localhost:host-gateway"
+
+  frontend:
+    build: ./frontend
+    container_name: food-ordering-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - order-service
+      - payment-service
